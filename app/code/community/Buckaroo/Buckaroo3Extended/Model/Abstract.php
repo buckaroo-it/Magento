@@ -682,6 +682,70 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
     }
 
     /**
+     * Whether every posted field has the format of a Buckaroo field and the posted website key
+     * matches the configured key.
+     *
+     * @param int|string|null $storeId
+     *
+     * @return bool
+     */
+    protected function _postFieldsAreValid($storeId = null)
+    {
+        if (!is_array($this->_postArray) || empty($this->_postArray)) {
+            return false;
+        }
+
+        $names = array();
+        $websiteKey = null;
+        foreach ($this->_postArray as $key => $value) {
+            $key = (string) $key;
+            $lowerKey = strtolower($key);
+
+            //field names are compared without case, each name may only be posted once
+            if (isset($names[$lowerKey])) {
+                return false;
+            }
+            $names[$lowerKey] = true;
+
+            if ($lowerKey === 'brq_signature') {
+                continue;
+            }
+
+            if (!is_string($value)
+                || !preg_match('/^(?:brq|add|cust)_[^=]+$/i', $key)
+                || preg_match('/(?:brq|add|cust)_/i', substr($key, strpos($key, '_') + 1))
+            ) {
+                return false;
+            }
+
+            //a pay link field carries a fixed-format URL with a single transaction parameter
+            if (substr($lowerKey, -8) === '_paylink'
+                && preg_match('~^https://[a-z0-9.-]+/[^\s?#]*\?brq_paydirect_trx=[A-F0-9]{32}$~i', $value)
+            ) {
+                continue;
+            }
+
+            //values are checked as posted and url-decoded
+            if (preg_match('/(?:brq|add|cust)_[^=]*=/i', $value)
+                || preg_match('/(?:brq|add|cust)_[^=]*=/i', urldecode($value))
+            ) {
+                return false;
+            }
+
+            if ($lowerKey === 'brq_websitekey') {
+                $websiteKey = $value;
+            }
+        }
+
+        $configuredKey = strtolower(trim((string) Mage::getStoreConfig('buckaroo/buckaroo3extended/key', $storeId)));
+        if ($websiteKey !== null && $configuredKey !== '' && strtolower(trim($websiteKey)) !== $configuredKey) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * Constant-time comparison of a calculated and a received signature.
      * An empty value on either side never matches.
      *
