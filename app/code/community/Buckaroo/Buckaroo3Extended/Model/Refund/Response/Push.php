@@ -322,7 +322,7 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Response_Push extends Buckaroo_Buc
      */
     protected function _calculateSignature()
     {
-        if (!$this->_postIsFlat()) {
+        if (!$this->_postIsFlat() || !$this->_postFieldsAreValid($this->getStoreId())) {
             return '';
         }
 
