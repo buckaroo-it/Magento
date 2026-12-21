@@ -256,7 +256,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             'buckaroo/buckaroo3extended/digital_signature',
             $this->_order->getStoreId()
         );
-        if ($secret === '' || !$this->_postIsFlat()) {
+        if ($secret === '' || !$this->_postIsFlat() || !$this->_postFieldsAreValid($this->_order->getStoreId())) {
             return '';
         }
 
@@ -805,7 +805,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      */
     protected function _calculateSignature()
     {
-        if (!$this->_postIsFlat()) {
+        if (!$this->_postIsFlat() || !$this->_postFieldsAreValid($this->_order->getStoreId())) {
             return '';
         }
 

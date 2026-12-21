@@ -121,7 +121,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_MasterPass extends Buckaroo_Buck
      */
     protected function _calculateSignature()
     {
-        if (!$this->_postIsFlat()) {
+        if (!$this->_postIsFlat() || !$this->_postFieldsAreValid(Mage::app()->getStore()->getId())) {
             return '';
         }
 
