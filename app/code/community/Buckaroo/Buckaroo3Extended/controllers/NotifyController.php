@@ -547,6 +547,7 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
             && $this->_order->getTransactionKey()
             && $this->_order->getTransactionKey() != $this->_postArray['brq_transactions']
             && !$this->_order->hasInvoices()
+            && !$this->_order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction')
             && !in_array(
                 $this->_order->getPayment()->getMethod(),
                 array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
@@ -596,7 +597,12 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
             )
         );
 
-        return $this->_postArray['brq_statuscode'] != '190' || !$push->isPaidAmountSufficient();
+        if ($this->_postArray['brq_statuscode'] != '190') {
+            return true;
+        }
+
+        return !$push->isPaidAmountSufficient()
+            && Mage::helper('buckaroo3extended')->getRefundedPartsAmount($this->_order) <= 0;
     }
 
     /**
@@ -754,6 +760,8 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
             || $this->_order->hasInvoices()
             || empty($this->_postArray['brq_relatedtransaction_refund'])
             || $this->_postArray['brq_relatedtransaction_refund'] == $this->_order->getTransactionKey()
+            || empty($this->_postArray['brq_transaction_method'])
+            || !$this->_isGiftcard($this->_postArray['brq_transaction_method'])
             || $this->_postArray['brq_statuscode'] != '190'
             || !is_numeric($this->_postArray['brq_amount_credit'])
             || (float) $this->_postArray['brq_amount_credit'] <= 0

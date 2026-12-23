@@ -623,6 +623,9 @@ class Buckaroo_Buckaroo3Extended_Helper_Data extends Mage_Core_Helper_Abstract
             'buckaroo3extended_onlinegiro',
             'buckaroo3extended_masterpass',
             'buckaroo3extended_masterpass_lightbox',
+            'buckaroo3extended_afterpay',
+            'buckaroo3extended_afterpay2',
+            'buckaroo3extended_afterpay20',
         );
     }
 

@@ -476,6 +476,12 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
+        if (!empty($this->_postArray['brq_transactions'])) {
+            $this->_order->getPayment()
+                ->setAdditionalInformation('buckaroo_paid_transaction', $this->_postArray['brq_transactions'])
+                ->save();
+        }
+
         //send new order email if it hasnt already been sent
         if(!$this->_order->getEmailSent())
         {

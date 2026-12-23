@@ -28,6 +28,11 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
 
         //check if a payment can be started for this order
         if ($order && $order->getId() && Mage::helper('buckaroo3extended')->getRefundedPartsAmount($order) > 0) {
+            $request->restoreQuote();
+            Mage::getSingleton('core/session')->addError(
+                Mage::helper('buckaroo3extended')->__('This payment can no longer be completed. Please place a new order.')
+            );
+
             return $this->_redirect('checkout/cart', array('_secure' => true));
         }
 

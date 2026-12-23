@@ -195,6 +195,10 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Afterpay_PaymentMethod
             return false;
         }
 
+        if ($quote && $this->_hideForRemainder($quote)) {
+            return false;
+        }
+
         $canUseBuckaroo = Buckaroo_Buckaroo3Extended_Model_Request_Availability::canUseBuckaroo($quote);
 
         return $canUseBuckaroo;

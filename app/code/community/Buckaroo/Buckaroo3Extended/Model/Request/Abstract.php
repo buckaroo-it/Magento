@@ -220,8 +220,12 @@ class Buckaroo_Buckaroo3Extended_Model_Request_Abstract extends Buckaroo_Buckaro
             }
         }
 
-        //PayPal does not accept the extra information together with the payment of a remaining amount
         if (isset($this->_vars['OriginalTransactionKey'])) {
+            //the giftcards are paid in the base currency
+            $this->_vars['currency']    = $this->_order->getBaseCurrencyCode();
+            $this->_vars['amountDebit'] = $this->_order->getBaseGrandTotal();
+
+            //PayPal does not accept the extra information together with the payment of a remaining amount
             unset($this->_vars['services']['sellersprotection'], $this->_vars['customVars']['sellersprotection']);
         }
     }
