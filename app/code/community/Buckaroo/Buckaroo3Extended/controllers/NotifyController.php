@@ -410,6 +410,12 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
     {
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 1);
 
+        if ($this->_isForeignPartialPayment()) {
+            $this->_debugEmail .= "The PUSH is for a partial payment. The PUSH is ignored. \n";
+
+            return array($this->getAbstractModule(), true);
+        }
+
         if ($this->_order->getTransactionKey() == $this->_postArray['brq_transactions']
             || (isset($this->_postArray['brq_datarequest'])
                 && $this->_order->getTransactionKey() == $this->_postArray['brq_datarequest']
@@ -509,6 +515,41 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
 
         Mage::throwException('unable to process PUSH');
         return false;
+    }
+
+    /**
+     * Whether the push is for a part (giftcard) of a group of payments, while the order is paid with another method.
+     * Giftcard and PayPerEmail orders are handled further on.
+     *
+     * @return bool
+     */
+    protected function _isForeignPartialPayment()
+    {
+        if (empty($this->_postArray['brq_relatedtransaction_partialpayment'])
+            || isset($this->_postArray['brq_amount_credit'])
+            || in_array(
+                $this->_order->getPayment()->getMethod(),
+                array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
+            )
+        ) {
+            return false;
+        }
+
+        $transactionKey = isset($this->_postArray['brq_transactions']) ? $this->_postArray['brq_transactions'] : '';
+        if ($transactionKey !== '' && $this->_order->getTransactionKey() == $transactionKey) {
+            return false;
+        }
+
+        //a successful payment of the full order amount is handled as before
+        $push = Mage::getModel(
+            'buckaroo3extended/response_push',
+            array(
+                'order'     => $this->_order,
+                'postArray' => $this->_postArray,
+            )
+        );
+
+        return $this->_postArray['brq_statuscode'] != '190' || !$push->isPaidAmountSufficient();
     }
 
     protected function _updateTransferPartialPaid()

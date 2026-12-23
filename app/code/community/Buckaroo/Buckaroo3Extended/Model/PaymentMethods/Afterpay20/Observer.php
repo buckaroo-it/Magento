@@ -149,6 +149,13 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Afterpay20_Observer
             return $this;
         }
 
+        //handled by processSuccess()
+        if ($response['status'] == Buckaroo_Buckaroo3Extended_Helper_Data::BUCKAROO_SUCCESS
+            && !$observer->getPush()->isPaidAmountSufficient()
+        ) {
+            return $this;
+        }
+
         // Authorize is successful
         if ($response['status'] == Buckaroo_Buckaroo3Extended_Helper_Data::BUCKAROO_SUCCESS ||
             $paymentMethod->getConfigPaymentAction() == Mage_Payment_Model_Method_Abstract::ACTION_AUTHORIZE) {
