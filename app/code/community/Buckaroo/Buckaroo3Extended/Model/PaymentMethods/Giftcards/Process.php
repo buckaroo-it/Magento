@@ -159,6 +159,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
             }
 
             if($response['RequiredAction']['PayRemainderDetails']['RemainderAmount']>0){
+                $res['unavailableMethods'] = Mage::helper('buckaroo3extended')->getMethodsWithoutRemainder();
                 $message = "A partial payment of ".$response['Currency']." ".$response['AmountDebit']." was successfully performed on a requested amount. Remainder amount ".$response['RequiredAction']['PayRemainderDetails']['RemainderAmount']." ".$response['RequiredAction']['PayRemainderDetails']['Currency'];
             }else{
                 $message = "You paid successfully. Please finish your order";

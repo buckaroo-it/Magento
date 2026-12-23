@@ -39,14 +39,10 @@ function checkStepButton(){
     }
 }
 
-function checkPayments(){
-    console.log('checkPayments', jQuery_1123("#alreadyPaid").val());
-    if(Math.round(jQuery_1123("#alreadyPaid").val())>0){
-        var p = ["afterpay","afterpay2","afterpay20","klarna","capayableinstallments"];
-        p.forEach(function(item) {
-            jQuery_1123('#dt_method_buckaroo3extended_'+item+', dd_method_buckaroo3extended_'+item).remove();
-        });
-    }
+function checkPayments(unavailableMethods){
+    (unavailableMethods || []).forEach(function(code) {
+        jQuery_1123('#dt_method_'+code+', #dd_method_'+code).remove();
+    });
 }
 
 document.observe(
