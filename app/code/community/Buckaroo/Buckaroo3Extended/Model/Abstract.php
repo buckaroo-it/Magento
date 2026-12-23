@@ -315,8 +315,14 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
         $quote = Mage::getModel('sales/quote')
             ->load($quoteId)
             ->setIsActive(true)
-            ->setReservedOrderId(null)
-            ->save();
+            ->setReservedOrderId(null);
+
+        //recalculate the totals for the new order number
+        if ((float) $quote->getBaseBuckarooAlreadyPaid() > 0) {
+            $quote->setTotalsCollectedFlag(false)->collectTotals();
+        }
+
+        $quote->save();
         Mage::getSingleton('checkout/session')->replaceQuote($quote);
     }
 
