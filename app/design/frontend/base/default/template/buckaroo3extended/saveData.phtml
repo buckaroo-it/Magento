@@ -64,9 +64,9 @@ document.observe('dom:loaded', function(){
                 checkPayments(data.unavailableMethods);
             }
             if(data.error){
-                jQuery_1123("#errorCardMessage_"+id).append(data.error+'<br />');
+                jQuery_1123("#errorCardMessage_"+id).append(document.createTextNode(data.error), '<br />');
             }else{
-                jQuery_1123("#cardMessage_"+id).append(data.message+'<br />');
+                jQuery_1123("#cardMessage_"+id).append(document.createTextNode(data.message), '<br />');
             }
          }
      );
