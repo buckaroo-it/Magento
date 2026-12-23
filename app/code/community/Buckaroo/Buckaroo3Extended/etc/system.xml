@@ -164,7 +164,8 @@
                             <label>Secret key</label>
                             <comment>Enter your Buckaroo Secret Key.</comment>
                             <tooltip>The Secret Key can be retrieved in Payment Plaza under the configuration tab. For support contact Buckaroo.</tooltip>
-                            <frontend_type>text</frontend_type>
+                            <frontend_type>obscure</frontend_type>
+                            <backend_model>buckaroo3extended/adminhtml_system_config_backend_buckaroo_secretKey</backend_model>
                             <sort_order>30</sort_order>
                             <show_in_default>1</show_in_default>
                             <show_in_website>1</show_in_website>

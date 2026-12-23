@@ -143,19 +143,13 @@ class Buckaroo_Buckaroo3Extended_Model_Response_MasterPass extends Buckaroo_Buck
             $signatureString .= $key . '=' . $value;
         }
 
-        $secret = (string) Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', Mage::app()->getStore()->getId());
+        $secret = Mage::helper('buckaroo3extended')->getSecretKey(Mage::app()->getStore()->getId());
         if ($secret === '') {
             return '';
         }
 
-        $this->_debugEmail .= "\nSignaturestring (without secret): {$signatureString}\n";
-
         //return the SHA1 encoded string for comparison
-        $signature = SHA1($signatureString . $secret);
-
-        $this->_debugEmail .= "\nSignature: {$signature}\n";
-
-        return $signature;
+        return SHA1($signatureString . $secret);
     }
 
 

@@ -294,10 +294,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      */
     protected function _calculateRefundSignature()
     {
-        $secret = (string) Mage::getStoreConfig(
-            'buckaroo/buckaroo3extended/digital_signature',
-            $this->_order->getStoreId()
-        );
+        $secret = Mage::helper('buckaroo3extended')->getSecretKey($this->_order->getStoreId());
         if ($secret === '' || !$this->_postIsFlat() || !$this->_postFieldsAreValid($this->_order->getStoreId())) {
             return '';
         }
@@ -870,19 +867,13 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             $signatureString .= $key . '=' . $value;
         }
 
-        $secret = (string) Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $this->_order->getStoreId());
+        $secret = Mage::helper('buckaroo3extended')->getSecretKey($this->_order->getStoreId());
         if ($secret === '') {
             return '';
         }
 
-        $this->_debugEmail .= "\nSignaturestring (without secret): {$signatureString}\n";
-
         //return the SHA1 encoded string for comparison
-        $signature = SHA1($signatureString . $secret);
-
-        $this->_debugEmail .= "\nSignature: {$signature}\n";
-
-        return $signature;
+        return SHA1($signatureString . $secret);
     }
 
     /**

@@ -209,4 +209,30 @@ class Buckaroo_Buckaroo3Extended_Test_Unit_Helper_Data extends Buckaroo_Buckaroo
         $this->assertInstanceOf('Buckaroo_Buckaroo3Extended_Model_PaymentFee_Service', $getResult);
         $this->assertEquals($mockServiceModel, $getResult);
     }
+
+    public function testSecretKeyIsStoredEncryptedAndReadBack()
+    {
+        $instance = $this->_getInstance();
+        $stored   = $instance->encryptSecretKey('TestKey123');
+
+        $this->assertStringStartsWith(Buckaroo_Buckaroo3Extended_Model_Certificate::ENCRYPTED_PREFIX, $stored);
+        $this->assertFalse(strpos($stored, 'TestKey123'));
+        $this->assertEquals($stored, $instance->encryptSecretKey($stored));
+
+        Mage::app()->getStore()->setConfig('buckaroo/buckaroo3extended/digital_signature', $stored);
+        $this->assertSame('TestKey123', $instance->getSecretKey());
+    }
+
+    public function testSecretKeyOfEarlierVersionIsStillRead()
+    {
+        Mage::app()->getStore()->setConfig('buckaroo/buckaroo3extended/digital_signature', 'TestKey123');
+
+        $this->assertSame('TestKey123', $this->_getInstance()->getSecretKey());
+    }
+
+    public function testEmptySecretKeyStaysEmpty()
+    {
+        $this->assertSame('', $this->_getInstance()->encryptSecretKey(''));
+        $this->assertSame('', $this->_getInstance()->decryptSecretKey(null));
+    }
 }
