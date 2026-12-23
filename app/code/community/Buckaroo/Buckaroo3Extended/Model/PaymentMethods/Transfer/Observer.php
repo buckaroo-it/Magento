@@ -72,7 +72,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Transfer_Observer
 
     protected function _addTransfer(&$vars)
     {
-        $dueDays = Mage::getStoreConfig('buckaroo/buckaroo3extended_transfer/due_date', Mage::app()->getStore()->getStoreId());
+        $dueDays = (int) Mage::getStoreConfig('buckaroo/buckaroo3extended_transfer/due_date', Mage::app()->getStore()->getStoreId());
         $dueDate = date('Y-m-d', mktime(0, 0, 0, date("m"), (date("d") + $dueDays), date("Y")));
 
         $array = array(

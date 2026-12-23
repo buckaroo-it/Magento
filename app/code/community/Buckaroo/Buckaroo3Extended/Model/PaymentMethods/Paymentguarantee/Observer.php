@@ -209,7 +209,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Paymentguarantee_Observer 
      */
     protected function _addPaymentGuaranteeVariables(&$vars)
     {
-        $dueDays        = Mage::getStoreConfig('buckaroo/buckaroo3extended_paymentguarantee/duedate', Mage::app()->getStore()->getStoreId());
+        $dueDays        = (int) Mage::getStoreConfig('buckaroo/buckaroo3extended_paymentguarantee/duedate', Mage::app()->getStore()->getStoreId());
         $dueDateInvoice = date('Y-m-d', mktime(0, 0, 0, date("m"), (date("d") + $dueDays), date("Y")));
         $dueDate        = date('Y-m-d', mktime(0, 0, 0, date("m"), (date("d") + $dueDays + 14), date("Y")));
 

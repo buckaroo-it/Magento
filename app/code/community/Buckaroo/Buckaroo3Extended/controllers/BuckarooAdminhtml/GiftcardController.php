@@ -17,19 +17,35 @@
  * @copyright Copyright (c) Buckaroo B.V.
  * @license   https://tldrlegal.com/license/mit-license
  */
-class Buckaroo_Buckaroo3Extended_BuckarooAdminhtml_GiftcardController extends Mage_Adminhtml_Controller_Action
+
+/**
+ * Newer OpenMage versions declare _isAllowed() with a bool return type, which PHP 5 can't parse. Those versions
+ * read the permission from ADMIN_RESOURCE, so _isAllowed() is only overridden where that constant doesn't exist.
+ */
+if (defined('Mage_Adminhtml_Controller_Action::ADMIN_RESOURCE')) {
+    abstract class Buckaroo_Buckaroo3Extended_BuckarooAdminhtml_GiftcardAccess extends Mage_Adminhtml_Controller_Action
+    {
+        const ADMIN_RESOURCE = 'admin/system/buckaroo_giftcard';
+    }
+} else {
+    abstract class Buckaroo_Buckaroo3Extended_BuckarooAdminhtml_GiftcardAccess extends Mage_Adminhtml_Controller_Action
+    {
+        /**
+         * @return bool
+         */
+        protected function _isAllowed()
+        {
+            return Mage::getSingleton('admin/session')->isAllowed('admin/system/buckaroo_giftcard');
+        }
+    }
+}
+
+class Buckaroo_Buckaroo3Extended_BuckarooAdminhtml_GiftcardController
+    extends Buckaroo_Buckaroo3Extended_BuckarooAdminhtml_GiftcardAccess
 {
     protected function _construct()
     {
         $this->setUsedModuleName('Buckaroo_Buckaroo3Extended');
-    }
-
-    /**
-     * @return bool
-     */
-    protected function _isAllowed()
-    {
-        return Mage::getSingleton('admin/session')->isAllowed('admin/system/buckaroo_giftcard');
     }
 
     protected function _initAction()

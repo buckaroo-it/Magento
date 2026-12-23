@@ -149,12 +149,13 @@ class Buckaroo_Buckaroo3Extended_Helper_Data extends Mage_Core_Helper_Abstract
          * Use Mage::getEdition, which is available since CE 1.7 and EE 1.12.
          */
         if (method_exists('Mage', 'getEdition')) {
+            // Compare with the values: OpenMage removed the Mage::EDITION_* constants
             $edition = Mage::getEdition();
-            if ($edition == Mage::EDITION_ENTERPRISE) {
+            if ($edition == 'Enterprise') {
                 return true;
             }
             
-            if ($edition == Mage::EDITION_COMMUNITY) {
+            if ($edition == 'Community') {
                 return false;
             }
         }

@@ -52,9 +52,12 @@ class Buckaroo_Buckaroo3Extended_Test_Unit_Model_PaymentMethods_Capayable_Observ
         $mockOrderAddress->expects($this->any())->method('getCountryId')->willReturn('NL');
 
         $mockPayment = $this->getMockBuilder('Mage_Sales_Model_Order_Payment')
-            ->setMethods(array('getMethod'))
+            ->setMethods(array('getMethod', 'getMethodInstance'))
             ->getMock();
         $mockPayment->expects($this->any())->method('getMethod')->willReturn('buckaroo3extended_capayable');
+        $mockPayment->expects($this->any())->method('getMethodInstance')->willReturn(
+            Mage::getModel('buckaroo3extended/paymentMethods_capayable_paymentMethod')
+        );
 
         $mockOrder = $this->getMockBuilder('Mage_Sales_Model_Order')
             ->setMethods(

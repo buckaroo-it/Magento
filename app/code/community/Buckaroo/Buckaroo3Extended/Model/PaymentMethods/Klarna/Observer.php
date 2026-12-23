@@ -307,7 +307,8 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
 
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 2, $responseObject);
 
-        if (isset($responseObject->Services) && count($responseObject->Services->Service->ResponseParameter) > 0) {
+        // A single parameter is an object instead of an array, so it can't be counted
+        if (isset($responseObject->Services->Service->ResponseParameter)) {
             $reserVationNumber = $this->getReservationNumber($responseObject->Services->Service->ResponseParameter);
 
             if (null !== $reserVationNumber) {
