@@ -540,6 +540,17 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
             return false;
         }
 
+        //giftcard payments are not the payment of the order itself
+        $method = isset($this->_postArray['brq_transaction_method']) ? $this->_postArray['brq_transaction_method'] : '';
+        if ((float) $this->_order->getBaseGrandTotal() > 0 && $this->_isGiftcard($method)) {
+            return true;
+        }
+
+        //the order has no transaction key yet
+        if (!$this->_order->getTransactionKey()) {
+            return false;
+        }
+
         //a successful payment of the full order amount is handled as before
         $push = Mage::getModel(
             'buckaroo3extended/response_push',
@@ -550,6 +561,22 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
         );
 
         return $this->_postArray['brq_statuscode'] != '190' || !$push->isPaidAmountSufficient();
+    }
+
+    /**
+     * @param string $method
+     *
+     * @return bool
+     */
+    protected function _isGiftcard($method)
+    {
+        $giftcards = Mage::getStoreConfig(
+            'buckaroo/buckaroo3extended_giftcards/cards_allowed',
+            $this->_order->getStoreId()
+        );
+
+        return $method !== ''
+            && in_array(strtolower($method), array_map('trim', explode(',', strtolower((string) $giftcards))), true);
     }
 
     protected function _updateTransferPartialPaid()

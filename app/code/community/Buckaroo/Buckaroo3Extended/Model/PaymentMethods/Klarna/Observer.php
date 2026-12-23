@@ -456,7 +456,10 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
         $responseObject = $push->getPostArray();
 
         if ($responseObject) {
-            if (!empty($responseObject['brq_SERVICE_klarnakp_AutoPayTransactionKey']) && ($responseObject['brq_statuscode'] == 190)) {
+            if (!empty($responseObject['brq_SERVICE_klarnakp_AutoPayTransactionKey'])
+                && $responseObject['brq_statuscode'] == 190
+                && $push->isPaidAmountSufficient()
+            ) {
                 Mage::helper('buckaroo3extended')->devLog(__METHOD__, 2);
 
                 $message = Mage::helper('sales')->__('Captured amount of %s online.',
