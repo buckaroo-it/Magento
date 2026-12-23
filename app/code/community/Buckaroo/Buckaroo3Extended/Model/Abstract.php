@@ -561,7 +561,8 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
         foreach ($array as $key => $value) {
             // PHP 8 turns arrays nested inside a str_replace() subject into the string 'Array'
             if (is_array($value)) {
-                $value = $this->_cleanArrayForSoap($value);
+                // self:: because overrides, like the one in Request_Quote, should only run once
+                $value = self::_cleanArrayForSoap($value);
             } elseif (!is_object($value)) {
                 $value = str_replace(array('\r', '\n'), ' ', (string) $value);
             }
