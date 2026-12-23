@@ -385,22 +385,20 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
     {
         $code = $this->_order->getPayment()->getMethod();
 
-        $paymentMethod           = null;
+        $currenciesAllowed       = array('EUR');
         $currenciesAllowedConfig = 'EUR';
         // availability currency codes for this Payment Module
         $methodName = str_replace('buckaroo3extended_', '', $code);
         if ($methodName) {
-            $paymentMethod           = Mage::getModel(
-                'buckaroo3extended/paymentMethods_' . $methodName . '_paymentMethod'
-            );
-            $currenciesAllowedConfig = Mage::getStoreConfig(
+            // The class can't be derived from the code, e.g. capayablepostpay is in Capayable/Postpay
+            $paymentMethod = $this->_order->getPayment()->getMethodInstance();
+            if (is_array($paymentMethod->allowedCurrencies)) {
+                $currenciesAllowed = $paymentMethod->allowedCurrencies;
+            }
+
+            $currenciesAllowedConfig = (string) Mage::getStoreConfig(
                 'buckaroo/buckaroo3extended_' . $methodName . '/allowed_currencies', $this->getStoreId()
             );
-        }
-
-        $currenciesAllowed = array('EUR');
-        if ($paymentMethod !== null) {
-            $currenciesAllowed = $paymentMethod->allowedCurrencies;
         }
 
         $currenciesAllowedConfig = explode(',', $currenciesAllowedConfig);
@@ -561,8 +559,13 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
         $cleanArray = array();
 
         foreach ($array as $key => $value) {
-            $value = str_replace('\r', ' ', $value);
-            $value = str_replace('\n', ' ', $value);
+            // PHP 8 turns arrays nested inside a str_replace() subject into the string 'Array'
+            if (is_array($value)) {
+                $value = $this->_cleanArrayForSoap($value);
+            } elseif (!is_object($value)) {
+                $value = str_replace(array('\r', '\n'), ' ', (string) $value);
+            }
+
             $cleanArray[$key] = $value;
         }
 

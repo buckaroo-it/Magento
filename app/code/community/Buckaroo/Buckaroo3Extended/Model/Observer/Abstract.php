@@ -80,8 +80,8 @@ class Buckaroo_Buckaroo3Extended_Model_Observer_Abstract extends Buckaroo_Buckar
     {
         $method = $this->_order->getPayment()->getMethod();
 
-        $dueDaysInvoice = Mage::getStoreConfig('buckaroo/' . $method . '/due_date_invoice', $this->getStoreId());
-        $dueDays = Mage::getStoreConfig('buckaroo/' . $method . '/due_date', $this->getStoreId());
+        $dueDaysInvoice = (int) Mage::getStoreConfig('buckaroo/' . $method . '/due_date_invoice', $this->getStoreId());
+        $dueDays = (int) Mage::getStoreConfig('buckaroo/' . $method . '/due_date', $this->getStoreId());
 
         $dateModel = Mage::getModel('core/date');
         $dueDaysInvoiceTimestamp = $dateModel->timestamp() + ($dueDaysInvoice * 24 * 60 * 60);
@@ -606,23 +606,13 @@ class Buckaroo_Buckaroo3Extended_Model_Observer_Abstract extends Buckaroo_Buckar
     }
 
     /**
+     * Always empty: CustomerLastName already holds the full last name, including any prefix.
+     *
      * @return string
      */
     protected function _getCustomerLastNamePrefix()
     {
-        $lastName = $this->_billingInfo['lastname'];
-
-        $lastNameBits = explode(' ', $lastName);
-
-        if (count($lastNameBits === 1)) {
-            return '';
-        }
-
-        $lastNameEnd = end($lastNameBits);
-        unset($lastNameEnd);
-
-        $prefix = implode(' ', $lastNameBits);
-        return $prefix;
+        return '';
     }
 
     /**
