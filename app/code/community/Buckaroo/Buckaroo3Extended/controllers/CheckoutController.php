@@ -37,7 +37,12 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
         if ($order && $order->getId()
             && ($order->hasInvoices() || $order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction'))
         ) {
-            return $this->_redirect('checkout/onepage/success', array('_secure' => true));
+            $returnLocation = Mage::getStoreConfig(
+                'buckaroo/buckaroo3extended_advanced/success_redirect',
+                $order->getStoreId()
+            );
+
+            return $this->_redirect($returnLocation, array('_secure' => true));
         }
 
         $request->sendRequest();

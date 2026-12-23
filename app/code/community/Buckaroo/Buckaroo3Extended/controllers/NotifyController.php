@@ -513,14 +513,12 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
         }
 
         //the payments that are part of a group are handled one by one, the group itself needs no update
-        //giftcard and PayPerEmail orders without a transaction key are paid by the group
+        //giftcard and PayPerEmail orders are paid by the group
         if (isset($this->_postArray['brq_transaction_type'])
             && $this->_postArray['brq_transaction_type'] == 'I150'
-            && ($this->_order->getTransactionKey()
-                || !in_array(
-                    $this->_order->getPayment()->getMethod(),
-                    array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
-                )
+            && !in_array(
+                $this->_order->getPayment()->getMethod(),
+                array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
             )
         ) {
             $this->_debugEmail .= "The PUSH is for a group of payments. The PUSH is ignored. \n";
