@@ -34,6 +34,16 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Return extends Buckaroo_Buckaroo
         $this->_verifyError();
     }
 
+    /**
+     * Not needed for a return.
+     *
+     * @return bool
+     */
+    protected function _fieldFormatIsValid()
+    {
+        return true;
+    }
+
     public function customSuccess()
     {
         if ($this->getCustomResponseProcessing()) {

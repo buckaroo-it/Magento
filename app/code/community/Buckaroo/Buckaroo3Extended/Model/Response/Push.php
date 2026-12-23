@@ -236,6 +236,10 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      */
     public function isAuthentic()
     {
+        if (!$this->_fieldFormatIsValid()) {
+            return false;
+        }
+
         $received = isset($this->_postArray['brq_signature']) ? $this->_postArray['brq_signature'] : null;
 
         if ($this->_signatureMatches($this->_calculateSignature(), $received)) {
@@ -245,6 +249,44 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
         //refund pushes are verified further on with every value url-decoded
         return isset($this->_postArray['brq_amount_credit'])
             && $this->_signatureMatches($this->_calculateRefundSignature(), $received);
+    }
+
+    /**
+     * Checks the format of the fields that are used to update the order.
+     *
+     * @return bool
+     */
+    protected function _fieldFormatIsValid()
+    {
+        if (!$this->_postIsFlat()) {
+            return false;
+        }
+
+        $fields = array(
+            'brq_invoicenumber',
+            'brq_statuscode',
+            'brq_amount',
+            'brq_amount_credit',
+            'brq_currency',
+            'brq_transactions',
+            'brq_datarequest',
+            'brq_transaction_method',
+            'brq_transaction_type',
+            'brq_primary_service',
+            'brq_mutationtype',
+        );
+
+        foreach ($this->_postArray as $key => $value) {
+            $key = strtolower($key);
+
+            if ((in_array($key, $fields, true) || strpos($key, 'brq_relatedtransaction_') === 0)
+                && urldecode($value) !== (string) $value
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -916,18 +958,22 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
 
     /**
      * Whether the pushed amount covers the order total, used before a successful push is booked as paid.
-     * A pushed amount that is clearly below the order total is not accepted as a full payment.
-     * Pushes without an amount, partial payments and unknown currencies are left as they were.
+     * The order total is already lowered by the amount that is paid with giftcards.
+     * Pushes without an amount (for example Klarna reservations) are left as they were.
      *
      * @return bool
      */
     protected function _isPaidAmountSufficient()
     {
-        if (!isset($this->_postArray['brq_amount']) || !is_numeric($this->_postArray['brq_amount'])
-            || (float) $this->_postArray['brq_amount'] <= 0
-            || isset($this->_postArray['brq_relatedtransaction_partialpayment'])
-            || empty($this->_postArray['brq_currency'])
-        ) {
+        if (!isset($this->_postArray['brq_amount']) || $this->_postArray['brq_amount'] === '') {
+            return true;
+        }
+
+        if (!is_numeric($this->_postArray['brq_amount'])) {
+            return false;
+        }
+
+        if ((float) $this->_postArray['brq_amount'] <= 0 || empty($this->_postArray['brq_currency'])) {
             return true;
         }
 
@@ -936,10 +982,18 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
         } elseif ($this->_postArray['brq_currency'] == $this->_order->getBaseCurrencyCode()) {
             $expected = (float) $this->_order->getBaseGrandTotal();
         } else {
-            return true;
+            return false;
         }
 
         return (float) $this->_postArray['brq_amount'] >= $expected - 0.01;
+    }
+
+    /**
+     * @return bool
+     */
+    public function isPaidAmountSufficient()
+    {
+        return $this->_isPaidAmountSufficient();
     }
 
     /**
@@ -954,7 +1008,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
-        $timestamp = strtotime($this->_postArray['brq_timestamp'] . ' UTC');
+        $timestamp = strtotime(urldecode($this->_postArray['brq_timestamp']) . ' UTC');
         if ($timestamp === false) {
             return false;
         }

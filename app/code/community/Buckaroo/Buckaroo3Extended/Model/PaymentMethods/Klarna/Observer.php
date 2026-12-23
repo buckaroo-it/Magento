@@ -377,6 +377,13 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
 
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 3, $paymentMethod->getConfigPaymentAction());
 
+        //handled by processSuccess()
+        if ($response['status'] == Buckaroo_Buckaroo3Extended_Helper_Data::BUCKAROO_SUCCESS
+            && !$observer->getPush()->isPaidAmountSufficient()
+        ) {
+            return $this;
+        }
+
         // Authorize is successful
         if ($response['status'] == Buckaroo_Buckaroo3Extended_Helper_Data::BUCKAROO_SUCCESS ||
             $paymentMethod->getConfigPaymentAction() == Mage_Payment_Model_Method_Abstract::ACTION_AUTHORIZE) {
@@ -449,7 +456,10 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
         $responseObject = $push->getPostArray();
 
         if ($responseObject) {
-            if (!empty($responseObject['brq_SERVICE_klarnakp_AutoPayTransactionKey']) && ($responseObject['brq_statuscode'] == 190)) {
+            if (!empty($responseObject['brq_SERVICE_klarnakp_AutoPayTransactionKey'])
+                && $responseObject['brq_statuscode'] == 190
+                && $push->isPaidAmountSufficient()
+            ) {
                 Mage::helper('buckaroo3extended')->devLog(__METHOD__, 2);
 
                 $message = Mage::helper('sales')->__('Captured amount of %s online.',
