@@ -182,7 +182,10 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Observer extends
                 $order->setTransactionKey($postData['brq_relatedtransaction_partialpayment']);
 
                 $processingPaymentStatus  = Mage::getStoreConfig('buckaroo/buckaroo3extended_giftcards/order_status_giftcard', $order->getStoreId());
-                if (!empty($processingPaymentStatus)) {
+                //an order that is already paid keeps its status
+                $isPaid = $order->hasInvoices()
+                    || $order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction');
+                if (!empty($processingPaymentStatus) && !$isPaid) {
                     $order->setStatus($processingPaymentStatus);
                 }
 

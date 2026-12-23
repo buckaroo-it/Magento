@@ -416,7 +416,7 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
             return array($this->getAbstractModule(), true);
         }
 
-        if ($this->_isNewRemainderPayment()) {
+        if ($this->_isNewRemainderPayment() || $this->_isNewGroupPayment()) {
             $push = Mage::getModel(
                 'buckaroo3extended/response_push',
                 array(
@@ -513,12 +513,14 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
         }
 
         //the payments that are part of a group are handled one by one, the group itself needs no update
-        //giftcard and PayPerEmail orders are paid by the group
+        //giftcard and PayPerEmail orders without a transaction key are paid by the group
         if (isset($this->_postArray['brq_transaction_type'])
             && $this->_postArray['brq_transaction_type'] == 'I150'
-            && !in_array(
-                $this->_order->getPayment()->getMethod(),
-                array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
+            && ($this->_order->getTransactionKey()
+                || !in_array(
+                    $this->_order->getPayment()->getMethod(),
+                    array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
+                )
             )
         ) {
             $this->_debugEmail .= "The PUSH is for a group of payments. The PUSH is ignored. \n";
@@ -570,6 +572,28 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
                 $this->_order->getPayment()->getMethod(),
                 array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
             );
+    }
+
+    /**
+     * Whether the push is the successful payment of the whole group of a giftcard order that is not paid yet, while the
+     * order still has another transaction key, because the push of the first giftcard was not handled yet.
+     *
+     * @return bool
+     */
+    protected function _isNewGroupPayment()
+    {
+        return isset($this->_postArray['brq_transaction_type'])
+            && $this->_postArray['brq_transaction_type'] == 'I150'
+            && $this->_order->getPayment()->getMethod() == 'buckaroo3extended_giftcards'
+            && $this->_postArray['brq_statuscode'] == '190'
+            && !empty($this->_postArray['brq_transactions'])
+            && isset($this->_postArray['brq_amount'])
+            && (float) $this->_postArray['brq_amount'] > 0
+            && !isset($this->_postArray['brq_amount_credit'])
+            && $this->_order->getTransactionKey()
+            && $this->_order->getTransactionKey() != $this->_postArray['brq_transactions']
+            && !$this->_order->hasInvoices()
+            && !$this->_order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction');
     }
 
     /**
