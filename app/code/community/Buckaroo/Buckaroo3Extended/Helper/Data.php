@@ -606,6 +606,43 @@ class Buckaroo_Buckaroo3Extended_Helper_Data extends Mage_Core_Helper_Abstract
         return in_array($page, $buttons) ? $template : null;
     }
 
+    /**
+     * The payment methods that can't be used for the remaining amount after a giftcard payment.
+     *
+     * @return array
+     */
+    public function getMethodsWithoutRemainder()
+    {
+        return array(
+            'buckaroo3extended_transfer',
+            'buckaroo3extended_klarna',
+            'buckaroo3extended_capayableinstallments',
+            'buckaroo3extended_capayablepostpay',
+            'buckaroo3extended_paymentguarantee',
+            'buckaroo3extended_payperemail',
+            'buckaroo3extended_onlinegiro',
+            'buckaroo3extended_masterpass',
+            'buckaroo3extended_masterpass_lightbox',
+            'buckaroo3extended_afterpay',
+            'buckaroo3extended_afterpay2',
+            'buckaroo3extended_afterpay20',
+        );
+    }
+
+    /**
+     * The total amount, in the base currency, of the parts of an unpaid order that have been refunded.
+     *
+     * @param Mage_Sales_Model_Order $order
+     *
+     * @return float
+     */
+    public function getRefundedPartsAmount($order)
+    {
+        $parts = $order->getPayment()->getAdditionalInformation('buckaroo_refunded_parts');
+
+        return is_array($parts) ? (float) array_sum($parts) : 0.0;
+    }
+
     public function getForbiddenFunc($fn, $data)
     {
         return $fn($data);

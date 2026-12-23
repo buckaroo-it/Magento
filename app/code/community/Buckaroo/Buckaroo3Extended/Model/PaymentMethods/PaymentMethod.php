@@ -238,6 +238,10 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_PaymentMethod extends Mage
             return false;
         }
 
+        if ($quote && $this->_hideForRemainder($quote)) {
+            return false;
+        }
+
         return parent::isAvailable($quote);
 
     }
@@ -278,6 +282,25 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_PaymentMethod extends Mage
 
         $path = $pathStart.'/'.$this->getCode().'/'.$field;
         return Mage::getStoreConfig($path, $storeId);
+    }
+
+    /**
+     * Whether a part of the cart is paid with a giftcard and this method can't be used for the remaining amount.
+     *
+     * @param Mage_Sales_Model_Quote $quote
+     *
+     * @return bool
+     */
+    protected function _hideForRemainder($quote)
+    {
+        if (!in_array($this->getCode(), Mage::helper('buckaroo3extended')->getMethodsWithoutRemainder())) {
+            return false;
+        }
+
+        $orderId = $quote->getReservedOrderId();
+
+        return $orderId && Mage::getModel('buckaroo3extended/paymentMethods_giftcards_process')
+            ->getOriginalTransactionKey($orderId);
     }
 
     /**

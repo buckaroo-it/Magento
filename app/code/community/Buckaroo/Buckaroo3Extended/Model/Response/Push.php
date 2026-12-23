@@ -476,6 +476,12 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
+        if (!empty($this->_postArray['brq_transactions'])) {
+            $this->_order->getPayment()
+                ->setAdditionalInformation('buckaroo_paid_transaction', $this->_postArray['brq_transactions'])
+                ->save();
+        }
+
         //send new order email if it hasnt already been sent
         if(!$this->_order->getEmailSent())
         {
@@ -985,7 +991,13 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
-        return (float) $this->_postArray['brq_amount'] >= $expected - 0.01;
+        //take refunded parts into account
+        $refundedParts = Mage::helper('buckaroo3extended')->getRefundedPartsAmount($this->_order);
+        if ($refundedParts > 0 && $this->_postArray['brq_currency'] != $this->_order->getBaseCurrencyCode()) {
+            $refundedParts *= (float) $this->_order->getBaseToOrderRate();
+        }
+
+        return (float) $this->_postArray['brq_amount'] >= $expected + $refundedParts - 0.01;
     }
 
     /**

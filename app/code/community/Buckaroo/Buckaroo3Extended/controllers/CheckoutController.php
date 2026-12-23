@@ -24,6 +24,15 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
     {
         /** @var Buckaroo_Buckaroo3Extended_Model_Request_Abstract $request */
         $request = Mage::getModel('buckaroo3extended/request_abstract');
+        $order   = $request->getOrder();
+
+        //an order that is already paid needs no new payment
+        if ($order && $order->getId()
+            && ($order->hasInvoices() || $order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction'))
+        ) {
+            return $this->_redirect('checkout/onepage/success', array('_secure' => true));
+        }
+
         $request->sendRequest();
     }
     
