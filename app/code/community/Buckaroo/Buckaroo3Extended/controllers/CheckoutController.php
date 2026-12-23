@@ -28,15 +28,33 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
 
         //check if a payment can be started for this order
         if ($order && $order->getId() && Mage::helper('buckaroo3extended')->getRefundedPartsAmount($order) > 0) {
-            if ($order->canCancel()
-                && !$order->hasInvoices()
-                && !$order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction')
+            //the order is already paid
+            if ($order->hasInvoices()
+                || $order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction')
             ) {
+                return $this->_redirect('checkout/cart', array('_secure' => true));
+            }
+
+            if ($order->canCancel()) {
                 $order->addStatusHistoryComment(
                     Mage::helper('buckaroo3extended')->__(
                         'The order has been cancelled, because its payment can no longer be completed.'
                     )
                 );
+
+                $openAmount = (float) $order->getBaseBuckarooAlreadyPaid()
+                    - Mage::helper('buckaroo3extended')->getRefundedPartsAmount($order);
+
+                if ($openAmount >= 0.01) {
+                    $order->addStatusHistoryComment(
+                        Mage::helper('buckaroo3extended')->__(
+                            'A part payment of %s %s has not been refunded yet. Check this payment in the Buckaroo Plaza and refund it there if needed.',
+                            number_format($openAmount, 2, '.', ''),
+                            $order->getBaseCurrencyCode()
+                        )
+                    );
+                }
+
                 $order->cancel()->save();
             }
 
