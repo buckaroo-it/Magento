@@ -51,8 +51,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
             return array('error' => Mage::helper('buckaroo3extended')->__('This giftcard is not available.'));
         }
 
-        $returnLocation = Mage::getStoreConfig('buckaroo3extended/notify/return', $storeId);
-        $returnUrl = Mage::getUrl($returnLocation, array('_secure' => true));
+        $returnUrl = Mage::getUrl('buckaroo3extended/notify/return', array('_secure' => true, '_store' => $storeId));
 
         switch ($currentgiftcard) {
             case 'fashioncheque':

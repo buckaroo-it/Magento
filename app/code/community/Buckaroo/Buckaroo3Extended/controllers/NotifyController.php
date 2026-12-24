@@ -80,11 +80,11 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
 
     /**
      *
-     * Prevents the page from being displayed using GET
+     * Prevents the page from being displayed using GET, except for shoppers that return to the shop
      */
     public function preDispatch()
     {
-        if (!$this->validatePostData()) {
+        if ($this->getRequest()->getActionName() != 'return' && !$this->validatePostData()) {
             return;
         }
 
@@ -310,15 +310,44 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
         return array($processedPush, $exceptionThrown, $module);
     }
 
+    /**
+     * The shopper returns without payment data. Only the last order in the session of the shopper is used.
+     */
+    protected function _returnWithoutData()
+    {
+        $orderId = Mage::getSingleton('checkout/session')->getLastRealOrderId();
+        $order   = Mage::getModel('sales/order');
+        if ($orderId) {
+            $order->loadByIncrementId($orderId);
+        }
+
+        if (!$order->getId() || strpos((string) $order->getPayment()->getMethod(), 'buckaroo3extended_') !== 0) {
+            Mage::getSingleton('core/session')->addNotice(
+                Mage::helper('buckaroo3extended')->__('We are currently unable to retrieve the status of your transaction. If you do not receive an e-mail regarding your order within 30 minutes, please contact the shop owner.')
+            );
+            $this->_redirect('checkout/cart');
+            return;
+        }
+
+        Mage::getModel(
+            'buckaroo3extended/response_return',
+            array(
+                'order'  => $order,
+                'method' => $order->getPayment()->getMethod(),
+            )
+        )->processReturnWithoutData();
+    }
+
     public function returnAction()
     {
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 1);
 
-        if (!$this->validatePostData()) {
-            return false;
+        $postData = $this->getRequest()->getPost();
+        if (empty($postData)) {
+            $this->_returnWithoutData();
+            return;
         }
 
-        $postData = $this->getRequest()->getPost();
         if (isset($postData['brq_invoicenumber'])) {
             $orderId = $postData['brq_invoicenumber'];
         } else {
