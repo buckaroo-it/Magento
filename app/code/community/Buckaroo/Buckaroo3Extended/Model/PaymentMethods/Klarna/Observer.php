@@ -307,7 +307,8 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
 
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 2, $responseObject);
 
-        if (isset($responseObject->Services) && count($responseObject->Services->Service->ResponseParameter) > 0) {
+        // A single parameter is an object instead of an array, so it can't be counted
+        if (isset($responseObject->Services->Service->ResponseParameter)) {
             $reserVationNumber = $this->getReservationNumber($responseObject->Services->Service->ResponseParameter);
 
             if (null !== $reserVationNumber) {
@@ -376,6 +377,13 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
         $paymentMethod = $order->getPayment()->getMethodInstance();
 
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 3, $paymentMethod->getConfigPaymentAction());
+
+        //handled by processSuccess()
+        if ($response['status'] == Buckaroo_Buckaroo3Extended_Helper_Data::BUCKAROO_SUCCESS
+            && !$observer->getPush()->isPaidAmountSufficient()
+        ) {
+            return $this;
+        }
 
         // Authorize is successful
         if ($response['status'] == Buckaroo_Buckaroo3Extended_Helper_Data::BUCKAROO_SUCCESS ||
@@ -449,7 +457,10 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Klarna_Observer extends Bu
         $responseObject = $push->getPostArray();
 
         if ($responseObject) {
-            if (!empty($responseObject['brq_SERVICE_klarnakp_AutoPayTransactionKey']) && ($responseObject['brq_statuscode'] == 190)) {
+            if (!empty($responseObject['brq_SERVICE_klarnakp_AutoPayTransactionKey'])
+                && $responseObject['brq_statuscode'] == 190
+                && $push->isPaidAmountSufficient()
+            ) {
                 Mage::helper('buckaroo3extended')->devLog(__METHOD__, 2);
 
                 $message = Mage::helper('sales')->__('Captured amount of %s online.',

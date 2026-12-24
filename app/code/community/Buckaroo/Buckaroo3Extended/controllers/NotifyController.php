@@ -80,11 +80,11 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
 
     /**
      *
-     * Prevents the page from being displayed using GET
+     * Prevents the page from being displayed using GET, except for shoppers that return to the shop
      */
     public function preDispatch()
     {
-        if (!$this->validatePostData()) {
+        if ($this->getRequest()->getActionName() != 'return' && !$this->validatePostData()) {
             return;
         }
 
@@ -310,15 +310,44 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
         return array($processedPush, $exceptionThrown, $module);
     }
 
+    /**
+     * The shopper returns without payment data. Only the last order in the session of the shopper is used.
+     */
+    protected function _returnWithoutData()
+    {
+        $orderId = Mage::getSingleton('checkout/session')->getLastRealOrderId();
+        $order   = Mage::getModel('sales/order');
+        if ($orderId) {
+            $order->loadByIncrementId($orderId);
+        }
+
+        if (!$order->getId() || strpos((string) $order->getPayment()->getMethod(), 'buckaroo3extended_') !== 0) {
+            Mage::getSingleton('core/session')->addNotice(
+                Mage::helper('buckaroo3extended')->__('We are currently unable to retrieve the status of your transaction. If you do not receive an e-mail regarding your order within 30 minutes, please contact the shop owner.')
+            );
+            $this->_redirect('checkout/cart');
+            return;
+        }
+
+        Mage::getModel(
+            'buckaroo3extended/response_return',
+            array(
+                'order'  => $order,
+                'method' => $order->getPayment()->getMethod(),
+            )
+        )->processReturnWithoutData();
+    }
+
     public function returnAction()
     {
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 1);
 
-        if (!$this->validatePostData()) {
-            return false;
+        $postData = $this->getRequest()->getPost();
+        if (empty($postData)) {
+            $this->_returnWithoutData();
+            return;
         }
 
-        $postData = $this->getRequest()->getPost();
         if (isset($postData['brq_invoicenumber'])) {
             $orderId = $postData['brq_invoicenumber'];
         } else {
@@ -410,6 +439,30 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
     {
         Mage::helper('buckaroo3extended')->devLog(__METHOD__, 1);
 
+        if ($this->_isForeignPartialPayment()) {
+            $this->_debugEmail .= "The PUSH is for a partial payment. The PUSH is ignored. \n";
+
+            return array($this->getAbstractModule(), true);
+        }
+
+        if ($this->_isNewRemainderPayment() || $this->_isNewGroupPayment()) {
+            $push = Mage::getModel(
+                'buckaroo3extended/response_push',
+                array(
+                    'order'     => $this->_order,
+                    'postArray' => $this->_postArray,
+                )
+            );
+
+            //a payment that is too low is only noted on the order
+            if ($push->isPaidAmountSufficient()) {
+                $this->_order->setTransactionKey($this->_postArray['brq_transactions'])->save();
+            }
+
+            list($processedPush, $module) = $this->_updateOrderWithKey();
+            return array($module, $processedPush);
+        }
+
         if ($this->_order->getTransactionKey() == $this->_postArray['brq_transactions']
             || (isset($this->_postArray['brq_datarequest'])
                 && $this->_order->getTransactionKey() == $this->_postArray['brq_datarequest']
@@ -488,6 +541,22 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
             return array($module, $processedPush);
         }
 
+        //the payments that are part of a group are handled one by one, the group itself needs no update
+        //giftcard and PayPerEmail orders without a transaction key are paid by the group
+        if (isset($this->_postArray['brq_transaction_type'])
+            && $this->_postArray['brq_transaction_type'] == 'I150'
+            && ($this->_order->getTransactionKey()
+                || !in_array(
+                    $this->_order->getPayment()->getMethod(),
+                    array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
+                )
+            )
+        ) {
+            $this->_debugEmail .= "The PUSH is for a group of payments. The PUSH is ignored. \n";
+
+            return array($this->getAbstractModule(), true);
+        }
+
         if (!$this->_order->getTransactionKey()) {
             list($processedPush, $module) = $this->_updateOrderWithoutKey();
             return array($module, $processedPush);
@@ -509,6 +578,118 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
 
         Mage::throwException('unable to process PUSH');
         return false;
+    }
+
+    /**
+     * Whether the push is a successful payment of the remaining amount that was started on the payment page of Buckaroo,
+     * after an earlier attempt for the same order was not completed. It has its own transaction key.
+     *
+     * @return bool
+     */
+    protected function _isNewRemainderPayment()
+    {
+        return !empty($this->_postArray['brq_relatedtransaction_partialpayment'])
+            && !empty($this->_postArray['brq_transactions'])
+            && !isset($this->_postArray['brq_amount_credit'])
+            && $this->_postArray['brq_statuscode'] == '190'
+            && (float) $this->_order->getBaseBuckarooAlreadyPaid() > 0
+            && $this->_order->getTransactionKey()
+            && $this->_order->getTransactionKey() != $this->_postArray['brq_transactions']
+            && !$this->_order->hasInvoices()
+            && !$this->_order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction')
+            && !in_array(
+                $this->_order->getPayment()->getMethod(),
+                array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
+            );
+    }
+
+    /**
+     * Whether the push is the successful payment of the whole group of a giftcard order that is not paid yet, while the
+     * order still has another transaction key, because the push of the first giftcard was not handled yet.
+     *
+     * @return bool
+     */
+    protected function _isNewGroupPayment()
+    {
+        return isset($this->_postArray['brq_transaction_type'])
+            && $this->_postArray['brq_transaction_type'] == 'I150'
+            && $this->_order->getPayment()->getMethod() == 'buckaroo3extended_giftcards'
+            && $this->_postArray['brq_statuscode'] == '190'
+            && !empty($this->_postArray['brq_transactions'])
+            && isset($this->_postArray['brq_amount'])
+            && (float) $this->_postArray['brq_amount'] > 0
+            && !isset($this->_postArray['brq_amount_credit'])
+            && $this->_order->getTransactionKey()
+            && $this->_order->getTransactionKey() != $this->_postArray['brq_transactions']
+            && !$this->_order->hasInvoices()
+            && !$this->_order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction');
+    }
+
+    /**
+     * Whether the push is for a part (giftcard) of a group of payments, while the order is paid with another method.
+     * Giftcard and PayPerEmail orders are handled further on.
+     *
+     * @return bool
+     */
+    protected function _isForeignPartialPayment()
+    {
+        if (empty($this->_postArray['brq_relatedtransaction_partialpayment'])
+            || isset($this->_postArray['brq_amount_credit'])
+            || in_array(
+                $this->_order->getPayment()->getMethod(),
+                array('buckaroo3extended_giftcards', 'buckaroo3extended_payperemail')
+            )
+        ) {
+            return false;
+        }
+
+        $transactionKey = isset($this->_postArray['brq_transactions']) ? $this->_postArray['brq_transactions'] : '';
+        if ($transactionKey !== '' && $this->_order->getTransactionKey() == $transactionKey) {
+            return false;
+        }
+
+        //giftcard payments are not the payment of the order itself
+        $method = isset($this->_postArray['brq_transaction_method']) ? $this->_postArray['brq_transaction_method'] : '';
+        if ((float) $this->_order->getBaseGrandTotal() > 0 && $this->_isGiftcard($method)) {
+            return true;
+        }
+
+        //the order has no transaction key yet
+        if (!$this->_order->getTransactionKey()) {
+            return false;
+        }
+
+        //a successful payment of the full order amount is handled as before
+        $push = Mage::getModel(
+            'buckaroo3extended/response_push',
+            array(
+                'order'     => $this->_order,
+                'postArray' => $this->_postArray,
+            )
+        );
+
+        if ($this->_postArray['brq_statuscode'] != '190') {
+            return true;
+        }
+
+        return !$push->isPaidAmountSufficient()
+            && Mage::helper('buckaroo3extended')->getRefundedPartsAmount($this->_order) <= 0;
+    }
+
+    /**
+     * @param string $method
+     *
+     * @return bool
+     */
+    protected function _isGiftcard($method)
+    {
+        $giftcards = Mage::getStoreConfig(
+            'buckaroo/buckaroo3extended_giftcards/cards_allowed',
+            $this->_order->getStoreId()
+        );
+
+        return $method !== ''
+            && in_array(strtolower($method), array_map('trim', explode(',', strtolower((string) $giftcards))), true);
     }
 
     protected function _updateTransferPartialPaid()
@@ -607,6 +788,8 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
     {
         $this->_debugEmail .= "The PUSH constitutes a new refund. \n";
 
+        $this->_registerRefundedPart();
+
         if (isset($this->_postArray['ADD_refund_initiated_in_magento'])) {
             $this->_debugEmail .= "The order is already being refunded. \n";
 
@@ -637,6 +820,55 @@ class Buckaroo_Buckaroo3Extended_NotifyController extends Mage_Core_Controller_F
         }
 
         return array($processedPush, $module);
+    }
+
+    /**
+     * Remembers the refund of a part (giftcard) of an order that is not paid yet.
+     */
+    protected function _registerRefundedPart()
+    {
+        if ((float) $this->_order->getBaseBuckarooAlreadyPaid() <= 0
+            || $this->_order->hasInvoices()
+            || $this->_order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction')
+            || empty($this->_postArray['brq_relatedtransaction_refund'])
+            || $this->_postArray['brq_relatedtransaction_refund'] == $this->_order->getTransactionKey()
+            || empty($this->_postArray['brq_transaction_method'])
+            || !$this->_isGiftcard($this->_postArray['brq_transaction_method'])
+            || $this->_postArray['brq_statuscode'] != '190'
+            || !is_numeric($this->_postArray['brq_amount_credit'])
+            || (float) $this->_postArray['brq_amount_credit'] <= 0
+        ) {
+            return;
+        }
+
+        $payment = $this->_order->getPayment();
+        $parts   = $payment->getAdditionalInformation('buckaroo_refunded_parts');
+        $parts   = is_array($parts) ? $parts : array();
+        $refund  = $this->_postArray['brq_transactions'];
+
+        //the same push can be sent more than once
+        if (isset($parts[$refund])) {
+            return;
+        }
+
+        $amount = (float) $this->_postArray['brq_amount_credit'];
+        if ($this->_postArray['brq_currency'] != $this->_order->getBaseCurrencyCode()
+            && (float) $this->_order->getBaseToOrderRate() > 0
+        ) {
+            $amount /= (float) $this->_order->getBaseToOrderRate();
+        }
+
+        $parts[$refund] = $amount;
+        $payment->setAdditionalInformation('buckaroo_refunded_parts', $parts);
+        $payment->save();
+
+        $this->_order->addStatusHistoryComment(
+            Mage::helper('buckaroo3extended')->__(
+                'Buckaroo has refunded a part payment of %s %s for this order.',
+                $this->_postArray['brq_amount_credit'],
+                $this->_postArray['brq_currency']
+            )
+        )->save();
     }
 
     /**

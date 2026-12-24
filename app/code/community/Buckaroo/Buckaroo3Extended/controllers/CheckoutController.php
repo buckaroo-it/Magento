@@ -24,6 +24,27 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
     {
         /** @var Buckaroo_Buckaroo3Extended_Model_Request_Abstract $request */
         $request = Mage::getModel('buckaroo3extended/request_abstract');
+        $order   = $request->getOrder();
+
+        //check if a payment can be started for this order
+        if ($order && $order->getId()
+            && strpos((string) $order->getPayment()->getMethod(), 'buckaroo3extended') !== 0
+        ) {
+            return $this->_redirect('checkout/cart', array('_secure' => true));
+        }
+
+        //an order that is already paid needs no new payment
+        if ($order && $order->getId()
+            && ($order->hasInvoices() || $order->getPayment()->getAdditionalInformation('buckaroo_paid_transaction'))
+        ) {
+            $returnLocation = Mage::getStoreConfig(
+                'buckaroo/buckaroo3extended_advanced/success_redirect',
+                $order->getStoreId()
+            );
+
+            return $this->_redirect($returnLocation, array('_secure' => true));
+        }
+
         $request->sendRequest();
     }
     
@@ -314,11 +335,11 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
         $quote    = $session->getQuote();
         $postData = Mage::app()->getRequest()->getPost();
         
-        if (!$postData['payment']) {
+        if (empty($postData['payment'])) {
             return;
         }
         
-        if (!$postData['isCheckout']) {
+        if (empty($postData['isCheckout'])) {
             $process = Mage::getModel(' buckaroo3extended/paymentMethods_applepay_process');
             
             $shippingData          = $postData['payment']['shippingContact'];
@@ -344,11 +365,23 @@ class Buckaroo_Buckaroo3Extended_CheckoutController extends Mage_Core_Controller
             
             $quote->getPayment()->importData(array('method' => 'buckaroo3extended_applepay'));
             $quote->setCurrency(Mage::app()->getStore()->getBaseCurrencyCode());
-            $quote->collectTotals();
-            $quote->save();
         }
         
         try {
+            if ($quote->getPayment()->getMethod() !== 'buckaroo3extended_applepay') {
+                Mage::throwException(Mage::helper('buckaroo3extended')->__('Please select a valid payment method.'));
+            }
+
+            //the totals depend on the reserved order number
+            $quote->reserveOrderId();
+            $quote->setTotalsCollectedFlag(false)->collectTotals()->save();
+
+            if (!$quote->getPayment()->getMethodInstance()->isAvailable($quote)) {
+                Mage::throwException(
+                    Mage::helper('buckaroo3extended')->__('The requested Payment Method is not available.')
+                );
+            }
+
             /** @var Mage_Sales_Model_Service_Quote $service */
             $service = Mage::getModel('sales/service_quote', $quote);
             $order   = $service->submitOrder();

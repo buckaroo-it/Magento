@@ -31,7 +31,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
 
         $storeId = $quoteData['store_id'];
         $websiteKey = Mage::getStoreConfig('buckaroo/buckaroo3extended/key', $storeId);
-        $secretKey = Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $storeId);
+        $secretKey = Mage::helper('buckaroo3extended')->getSecretKey($storeId);
         $test = Mage::getStoreConfig('buckaroo/buckaroo3extended/mode', $storeId);
         if (!$test && Mage::getStoreConfig('buckaroo/buckaroo3extended' . $this->_code . '/mode', $storeId)) {
             $test = '1';
@@ -51,8 +51,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
             return array('error' => Mage::helper('buckaroo3extended')->__('This giftcard is not available.'));
         }
 
-        $returnLocation = Mage::getStoreConfig('buckaroo3extended/notify/return', $storeId);
-        $returnUrl = Mage::getUrl($returnLocation, array('_secure' => true));
+        $returnUrl = Mage::getUrl('buckaroo3extended/notify/return', array('_secure' => true, '_store' => $storeId));
 
         switch ($currentgiftcard) {
             case 'fashioncheque':
@@ -159,11 +158,15 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
             }
 
             if($response['RequiredAction']['PayRemainderDetails']['RemainderAmount']>0){
+                $res['unavailableMethods'] = Mage::helper('buckaroo3extended')->getMethodsWithoutRemainder();
                 $message = "A partial payment of ".$response['Currency']." ".$response['AmountDebit']." was successfully performed on a requested amount. Remainder amount ".$response['RequiredAction']['PayRemainderDetails']['RemainderAmount']." ".$response['RequiredAction']['PayRemainderDetails']['Currency'];
             }else{
                 $message = "You paid successfully. Please finish your order";
             }
             $this->setAlreadyPaid($orderId, $alreadyPaid);
+            if (!empty($response['Key'])) {
+                $this->addGiftcardPayment($orderId, $response['Key'], $response['AmountDebit'], $currentgiftcard);
+            }
             $res['alreadyPaid'] = $alreadyPaid;
             $res['message'] = Mage::helper('buckaroo3extended')->__($message);
         }else{
@@ -240,6 +243,33 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
         $alreadyPaid = Mage::getSingleton('core/session')->getBuckarooAlreadyPaid();
         $alreadyPaid[$orderId] = $amount;
         Mage::getSingleton('core/session')->setBuckarooAlreadyPaid($alreadyPaid);
+    }
+
+    /**
+     * The giftcard payments of an order, by transaction key. The amounts are in the base currency.
+     *
+     * @param string $orderId
+     *
+     * @return array
+     */
+    public static function getGiftcardPayments($orderId)
+    {
+        $payments = Mage::getSingleton('core/session')->getBuckarooGiftcardPayments();
+        return !empty($payments[$orderId]) ? $payments[$orderId] : array();
+    }
+
+    /**
+     * @param string $orderId
+     * @param string $transactionKey
+     * @param float  $amount
+     * @param string $type
+     */
+    public static function addGiftcardPayment($orderId, $transactionKey, $amount, $type)
+    {
+        $payments = Mage::getSingleton('core/session')->getBuckarooGiftcardPayments();
+        $payments = is_array($payments) ? $payments : array();
+        $payments[$orderId][$transactionKey] = array('amount' => $amount, 'type' => $type);
+        Mage::getSingleton('core/session')->setBuckarooGiftcardPayments($payments);
     }
 
     public static function getOriginalTransactionKey($orderId)

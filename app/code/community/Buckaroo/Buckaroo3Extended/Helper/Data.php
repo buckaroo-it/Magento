@@ -149,12 +149,13 @@ class Buckaroo_Buckaroo3Extended_Helper_Data extends Mage_Core_Helper_Abstract
          * Use Mage::getEdition, which is available since CE 1.7 and EE 1.12.
          */
         if (method_exists('Mage', 'getEdition')) {
+            // Compare with the values: OpenMage removed the Mage::EDITION_* constants
             $edition = Mage::getEdition();
-            if ($edition == Mage::EDITION_ENTERPRISE) {
+            if ($edition == 'Enterprise') {
                 return true;
             }
             
-            if ($edition == Mage::EDITION_COMMUNITY) {
+            if ($edition == 'Community') {
                 return false;
             }
         }
@@ -604,6 +605,90 @@ class Buckaroo_Buckaroo3Extended_Helper_Data extends Mage_Core_Helper_Abstract
         ));
     
         return in_array($page, $buttons) ? $template : null;
+    }
+
+    /**
+     * Retrieves the secret key of a store. Keys are stored encrypted and marked with a prefix; a key without that prefix
+     * was stored by an earlier version and is returned as it is.
+     *
+     * @param null|int|string|Mage_Core_Model_Store $store
+     *
+     * @return string
+     */
+    public function getSecretKey($store = null)
+    {
+        return $this->decryptSecretKey(Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $store));
+    }
+
+    /**
+     * @param null|string $value
+     *
+     * @return string
+     */
+    public function decryptSecretKey($value)
+    {
+        $value  = (string) $value;
+        $prefix = Buckaroo_Buckaroo3Extended_Model_Certificate::ENCRYPTED_PREFIX;
+
+        if (strpos($value, $prefix) !== 0) {
+            return $value;
+        }
+
+        return (string) Mage::helper('core')->decrypt(substr($value, strlen($prefix)));
+    }
+
+    /**
+     * @param null|string $value
+     *
+     * @return string
+     */
+    public function encryptSecretKey($value)
+    {
+        $value  = (string) $value;
+        $prefix = Buckaroo_Buckaroo3Extended_Model_Certificate::ENCRYPTED_PREFIX;
+
+        if ($value === '' || strpos($value, $prefix) === 0) {
+            return $value;
+        }
+
+        return $prefix . Mage::helper('core')->encrypt($value);
+    }
+
+    /**
+     * The payment methods that can't be used for the remaining amount after a giftcard payment.
+     *
+     * @return array
+     */
+    public function getMethodsWithoutRemainder()
+    {
+        return array(
+            'buckaroo3extended_transfer',
+            'buckaroo3extended_klarna',
+            'buckaroo3extended_capayableinstallments',
+            'buckaroo3extended_capayablepostpay',
+            'buckaroo3extended_paymentguarantee',
+            'buckaroo3extended_payperemail',
+            'buckaroo3extended_onlinegiro',
+            'buckaroo3extended_masterpass',
+            'buckaroo3extended_masterpass_lightbox',
+            'buckaroo3extended_afterpay',
+            'buckaroo3extended_afterpay2',
+            'buckaroo3extended_afterpay20',
+        );
+    }
+
+    /**
+     * The total amount, in the base currency, of the parts of an unpaid order that have been refunded.
+     *
+     * @param Mage_Sales_Model_Order $order
+     *
+     * @return float
+     */
+    public function getRefundedPartsAmount($order)
+    {
+        $parts = $order->getPayment()->getAdditionalInformation('buckaroo_refunded_parts');
+
+        return is_array($parts) ? (float) array_sum($parts) : 0.0;
     }
 
     public function getForbiddenFunc($fn, $data)

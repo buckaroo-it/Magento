@@ -236,6 +236,10 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      */
     public function isAuthentic()
     {
+        if (!$this->_fieldFormatIsValid()) {
+            return false;
+        }
+
         $received = isset($this->_postArray['brq_signature']) ? $this->_postArray['brq_signature'] : null;
 
         if ($this->_signatureMatches($this->_calculateSignature(), $received)) {
@@ -248,14 +252,49 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
     }
 
     /**
+     * Checks the format of the fields that are used to update the order.
+     *
+     * @return bool
+     */
+    protected function _fieldFormatIsValid()
+    {
+        if (!$this->_postIsFlat()) {
+            return false;
+        }
+
+        $fields = array(
+            'brq_invoicenumber',
+            'brq_statuscode',
+            'brq_amount',
+            'brq_amount_credit',
+            'brq_currency',
+            'brq_transactions',
+            'brq_datarequest',
+            'brq_transaction_method',
+            'brq_transaction_type',
+            'brq_primary_service',
+            'brq_mutationtype',
+        );
+
+        foreach ($this->_postArray as $key => $value) {
+            $key = strtolower($key);
+
+            if ((in_array($key, $fields, true) || strpos($key, 'brq_relatedtransaction_') === 0)
+                && urldecode($value) !== (string) $value
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @return string
      */
     protected function _calculateRefundSignature()
     {
-        $secret = (string) Mage::getStoreConfig(
-            'buckaroo/buckaroo3extended/digital_signature',
-            $this->_order->getStoreId()
-        );
+        $secret = Mage::helper('buckaroo3extended')->getSecretKey($this->_order->getStoreId());
         if ($secret === '' || !$this->_postIsFlat() || !$this->_postFieldsAreValid($this->_order->getStoreId())) {
             return '';
         }
@@ -434,6 +473,14 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
+        $this->_restoreCanceledOrder($newStates);
+
+        if (!empty($this->_postArray['brq_transactions'])) {
+            $this->_order->getPayment()
+                ->setAdditionalInformation('buckaroo_paid_transaction', $this->_postArray['brq_transactions'])
+                ->save();
+        }
+
         //send new order email if it hasnt already been sent
         if(!$this->_order->getEmailSent())
         {
@@ -483,7 +530,6 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
                          ->save();
 
             $this->_order->setStatus($newStates[1])->save();
-            $this->_autoInvoice(1);
         } else {
             $this->_order->addStatusHistoryComment($description)
                          ->save();
@@ -491,6 +537,63 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
 
 
         return true;
+    }
+
+    /**
+     * Restores an order that was canceled after an earlier payment attempt and is paid after all, so it can be invoiced
+     * and shipped. An order that was canceled after it had been paid stays canceled.
+     *
+     * @param array $newStates
+     */
+    protected function _restoreCanceledOrder($newStates)
+    {
+        $payment = $this->_order->getPayment();
+
+        if ($this->_order->getState() != Mage_Sales_Model_Order::STATE_CANCELED
+            || $this->_order->hasInvoices()
+            || $payment->getAdditionalInformation('buckaroo_paid_transaction')
+            || !$payment->getMethodInstance()->canPushInvoice($this->_postArray)
+        ) {
+            return;
+        }
+
+        foreach ($this->_order->getAllItems() as $item) {
+            $item->setQtyCanceled(0)
+                ->setTaxCanceled(0)
+                ->setHiddenTaxCanceled(0);
+
+            //canceling the order has put the products back in stock
+            if ($item->getProductId() && !$item->getChildrenItems()) {
+                $this->_subtractStock($item->getProductId(), $item->getQtyOrdered());
+            }
+        }
+
+        foreach (array('subtotal', 'tax', 'shipping', 'discount', 'total') as $total) {
+            $this->_order->setData($total . '_canceled', 0);
+            $this->_order->setData('base_' . $total . '_canceled', 0);
+        }
+
+        $this->_order->setState(
+            Mage_Sales_Model_Order::STATE_PROCESSING,
+            $newStates[1],
+            Mage::helper('buckaroo3extended')->__('The canceled order has been restored, because it is paid after all.')
+        );
+        $this->_order->save();
+    }
+
+    /**
+     * The order is already paid, so the stock is also lowered when there is not enough left.
+     *
+     * @param int   $productId
+     * @param float $qty
+     */
+    protected function _subtractStock($productId, $qty)
+    {
+        $stockItem = Mage::getModel('cataloginventory/stock_item')->loadByProduct($productId);
+
+        if ($stockItem->getId() && Mage::helper('cataloginventory')->isQty($stockItem->getTypeId())) {
+            $stockItem->subtractQty($qty)->save();
+        }
     }
 
     /**
@@ -678,7 +781,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      *
      * @return bool
      */
-    protected function _autoInvoice($skip=false)
+    protected function _autoInvoice()
     {
         //check if the module is configured to create invoice on success
         if (!Mage::getStoreConfig('buckaroo/buckaroo3extended_advanced/auto_invoice', $this->_order->getStoreId())) {
@@ -692,7 +795,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
         }
 
         //returns true if invoice has been made, else false
-        $invoiceSaved = $this->_saveInvoice($skip);
+        $invoiceSaved = $this->_saveInvoice();
 
         if($invoiceSaved && Mage::getStoreConfig('buckaroo/buckaroo3extended_advanced/invoice_mail', $this->_order->getStoreId())) {
             $this->sendInvoiceEmail();
@@ -754,10 +857,9 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      *
      * @return bool
      */
-    protected function _saveInvoice($skip=false)
+    protected function _saveInvoice()
     {
-        $canInvoice = $skip ? true : $this->_order->canInvoice();
-        if ($canInvoice && !$this->_order->hasInvoices()) {
+        if ($this->_order->canInvoice() && !$this->_order->hasInvoices()) {
             $payment = $this->_order->getPayment();
 
             //the Buckaroo transaction key is stored as the transaction of the payment, so the capture shows up
@@ -822,19 +924,13 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             $signatureString .= $key . '=' . $value;
         }
 
-        $secret = (string) Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $this->_order->getStoreId());
+        $secret = Mage::helper('buckaroo3extended')->getSecretKey($this->_order->getStoreId());
         if ($secret === '') {
             return '';
         }
 
-        $this->_debugEmail .= "\nSignaturestring (without secret): {$signatureString}\n";
-
         //return the SHA1 encoded string for comparison
-        $signature = SHA1($signatureString . $secret);
-
-        $this->_debugEmail .= "\nSignature: {$signature}\n";
-
-        return $signature;
+        return SHA1($signatureString . $secret);
     }
 
     /**
@@ -916,18 +1012,22 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
 
     /**
      * Whether the pushed amount covers the order total, used before a successful push is booked as paid.
-     * A pushed amount that is clearly below the order total is not accepted as a full payment.
-     * Pushes without an amount, partial payments and unknown currencies are left as they were.
+     * The order total is already lowered by the amount that is paid with giftcards.
+     * Pushes without an amount (for example Klarna reservations) are left as they were.
      *
      * @return bool
      */
     protected function _isPaidAmountSufficient()
     {
-        if (!isset($this->_postArray['brq_amount']) || !is_numeric($this->_postArray['brq_amount'])
-            || (float) $this->_postArray['brq_amount'] <= 0
-            || isset($this->_postArray['brq_relatedtransaction_partialpayment'])
-            || empty($this->_postArray['brq_currency'])
-        ) {
+        if (!isset($this->_postArray['brq_amount']) || $this->_postArray['brq_amount'] === '') {
+            return true;
+        }
+
+        if (!is_numeric($this->_postArray['brq_amount'])) {
+            return false;
+        }
+
+        if ((float) $this->_postArray['brq_amount'] <= 0 || empty($this->_postArray['brq_currency'])) {
             return true;
         }
 
@@ -936,10 +1036,24 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
         } elseif ($this->_postArray['brq_currency'] == $this->_order->getBaseCurrencyCode()) {
             $expected = (float) $this->_order->getBaseGrandTotal();
         } else {
-            return true;
+            return false;
         }
 
-        return (float) $this->_postArray['brq_amount'] >= $expected - 0.01;
+        //take refunded parts into account
+        $refundedParts = Mage::helper('buckaroo3extended')->getRefundedPartsAmount($this->_order);
+        if ($refundedParts > 0 && $this->_postArray['brq_currency'] != $this->_order->getBaseCurrencyCode()) {
+            $refundedParts *= (float) $this->_order->getBaseToOrderRate();
+        }
+
+        return (float) $this->_postArray['brq_amount'] >= $expected + $refundedParts - 0.01;
+    }
+
+    /**
+     * @return bool
+     */
+    public function isPaidAmountSufficient()
+    {
+        return $this->_isPaidAmountSufficient();
     }
 
     /**
@@ -954,7 +1068,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
-        $timestamp = strtotime($this->_postArray['brq_timestamp'] . ' UTC');
+        $timestamp = strtotime(urldecode($this->_postArray['brq_timestamp']) . ' UTC');
         if ($timestamp === false) {
             return false;
         }

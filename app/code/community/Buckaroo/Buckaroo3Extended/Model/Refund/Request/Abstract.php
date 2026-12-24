@@ -90,9 +90,11 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Request_Abstract extends Buckaroo_
     public function sendRefundRequest()
     {
         //TransactionManager for giftcards multiple partial refunds
-        if ($this->getMethod() == 'giftcards') {
+        if ($this->getMethod() == 'giftcards' || $this->_getGiftcardPayments()) {
             return $this->_sendRefundRequestGiftcards();
         }
+
+        $this->_checkRefundableAmount();
 
         try {
             return $this->_sendRefundRequest();
@@ -105,6 +107,64 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Request_Abstract extends Buckaroo_
     }
 
     /**
+     * The giftcards that paid a part of an order that is paid with another payment method.
+     *
+     * @return array
+     */
+    protected function _getGiftcardPayments()
+    {
+        $giftcardPayments = $this->_payment->getAdditionalInformation('buckaroo_giftcard_payments');
+
+        return is_array($giftcardPayments) ? $giftcardPayments : array();
+    }
+
+    /**
+     * Without the details of the giftcard payments only the part that is paid with the payment method can be refunded.
+     */
+    protected function _checkRefundableAmount()
+    {
+        if ((float) $this->_order->getBaseBuckarooAlreadyPaid() > 0
+            && round($this->getAmount(), 2) > round($this->_order->getBaseGrandTotal(), 2)
+        ) {
+            Mage::throwException(
+                Mage::helper('buckaroo3extended')->__(
+                    'A part of this order is paid with a giftcard and has to be refunded in the Buckaroo Plaza. The maximum amount you can refund here is %s.',
+                    $this->_order->getBaseCurrency()->formatTxt($this->_order->getBaseGrandTotal())
+                )
+            );
+        }
+    }
+
+    /**
+     * Adds the giftcard payments and the payment of the remaining amount to the transactions that can be refunded.
+     *
+     * @param Buckaroo_Buckaroo3Extended_Model_TransactionManager $transactionManager
+     */
+    protected function _addPartialPayments($transactionManager)
+    {
+        $giftcardPayments = $this->_getGiftcardPayments();
+
+        if (empty($giftcardPayments) || $this->getMethod() == 'giftcards') {
+            return;
+        }
+
+        foreach ($giftcardPayments as $transactionKey => $giftcardPayment) {
+            $transactionManager->addDebitTransaction(
+                $transactionKey,
+                $giftcardPayment['amount'],
+                $giftcardPayment['type']
+            );
+        }
+
+        //the order total is already lowered by the amount that is paid with giftcards
+        $transactionManager->addDebitTransaction(
+            Mage::getModel('sales/order_invoice')->load($this->_invoice)->getTransactionId(),
+            $this->_order->getBaseGrandTotal(),
+            $this->getMethod()
+        );
+    }
+
+    /**
      * @return $this
      */
     protected function _sendRefundRequestGiftcards()
@@ -114,6 +174,7 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Request_Abstract extends Buckaroo_
         /** @var $transactionManager Buckaroo_Buckaroo3Extended_Model_TransactionManager */
         $transactionManager = Mage::getModel('buckaroo3extended/transactionManager');
         $transactionManager->setTransactionArray($transactions);
+        $this->_addPartialPayments($transactionManager);
 
         if ($transactionManager->getPossibleRefundAmount() <= 0.00) {
             Mage::throwException(Mage::helper('buckaroo3extended')
@@ -137,8 +198,12 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Request_Abstract extends Buckaroo_
                 $this->_giftcardPartialRefund = [
                     'method' => $type,
                     'amountCredit' => $transactionAmount,
-                    'OriginalTransactionKey' => $transactionKey
+                    'OriginalTransactionKey' => $transactionKey,
+                    'isPartial' => $transactionAmount < $transactionArray['transaction'][$transactionKey]['amount']
                 ];
+
+                //every request starts without the variables of the previous one
+                $this->setVars(array());
 
                 //actual refund request
                 $this->_sendRefundRequest();
@@ -290,6 +355,11 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Request_Abstract extends Buckaroo_
             $this->_vars['amountCredit'] = $this->_giftcardPartialRefund['amountCredit'];
             $this->_vars['OriginalTransactionKey'] = $this->_giftcardPartialRefund['OriginalTransactionKey'];
 
+            //the payment method of the order has already added its own service
+            if ($this->_giftcardPartialRefund['method'] == $this->getMethod()) {
+                return;
+            }
+
             //reset service to payment method (not giftcards but fashioncheque or ideal etc.)
             $this->_vars['services'] = [
                 $this->_giftcardPartialRefund['method'] => ['action' => "Refund",
@@ -305,7 +375,29 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Request_Abstract extends Buckaroo_
                                                                 'version' => 2]
                 ];
             }
+
+            $this->_addGiftcardCustomer();
         }
+    }
+
+    /**
+     * A partial refund of a giftcard needs the customer: the details of the card and the balance are sent by e-mail.
+     */
+    protected function _addGiftcardCustomer()
+    {
+        $method = $this->_giftcardPartialRefund['method'];
+
+        if (!$this->_giftcardPartialRefund['isPartial']
+            || strpos($method, 'ideal') === 0
+            || in_array($method, array('fashioncheque', 'customgiftcard', 'tcs'))
+        ) {
+            return;
+        }
+
+        $this->_vars['customVars'][$method] = array(
+            'LastName' => $this->_order->getBillingAddress()->getLastname(),
+            'Email'    => $this->_order->getCustomerEmail(),
+        );
     }
 
     protected function _determinRefundAmountAndCurrency()

@@ -16,6 +16,6 @@
         "issues": "https://support.buckaroo.nl/contact"
     },
     "homepage": "https://www.buckaroo.nl",
-    "version" : "v5.16.1",
+    "version" : "v5.17.0",
     "minimum-stability": "stable"
 }

@@ -315,8 +315,14 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
         $quote = Mage::getModel('sales/quote')
             ->load($quoteId)
             ->setIsActive(true)
-            ->setReservedOrderId(null)
-            ->save();
+            ->setReservedOrderId(null);
+
+        //recalculate the totals for the new order number
+        if ((float) $quote->getBaseBuckarooAlreadyPaid() > 0) {
+            $quote->setTotalsCollectedFlag(false)->collectTotals();
+        }
+
+        $quote->save();
         Mage::getSingleton('checkout/session')->replaceQuote($quote);
     }
 
@@ -379,22 +385,20 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
     {
         $code = $this->_order->getPayment()->getMethod();
 
-        $paymentMethod           = null;
+        $currenciesAllowed       = array('EUR');
         $currenciesAllowedConfig = 'EUR';
         // availability currency codes for this Payment Module
         $methodName = str_replace('buckaroo3extended_', '', $code);
         if ($methodName) {
-            $paymentMethod           = Mage::getModel(
-                'buckaroo3extended/paymentMethods_' . $methodName . '_paymentMethod'
-            );
-            $currenciesAllowedConfig = Mage::getStoreConfig(
+            // The class can't be derived from the code, e.g. capayablepostpay is in Capayable/Postpay
+            $paymentMethod = $this->_order->getPayment()->getMethodInstance();
+            if (is_array($paymentMethod->allowedCurrencies)) {
+                $currenciesAllowed = $paymentMethod->allowedCurrencies;
+            }
+
+            $currenciesAllowedConfig = (string) Mage::getStoreConfig(
                 'buckaroo/buckaroo3extended_' . $methodName . '/allowed_currencies', $this->getStoreId()
             );
-        }
-
-        $currenciesAllowed = array('EUR');
-        if ($paymentMethod !== null) {
-            $currenciesAllowed = $paymentMethod->allowedCurrencies;
         }
 
         $currenciesAllowedConfig = explode(',', $currenciesAllowedConfig);
@@ -555,8 +559,14 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
         $cleanArray = array();
 
         foreach ($array as $key => $value) {
-            $value = str_replace('\r', ' ', $value);
-            $value = str_replace('\n', ' ', $value);
+            // PHP 8 turns arrays nested inside a str_replace() subject into the string 'Array'
+            if (is_array($value)) {
+                // self:: because overrides, like the one in Request_Quote, should only run once
+                $value = self::_cleanArrayForSoap($value);
+            } elseif (!is_object($value)) {
+                $value = str_replace(array('\r', '\n'), ' ', (string) $value);
+            }
+
             $cleanArray[$key] = $value;
         }
 
@@ -605,7 +615,7 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
     protected function _redactDebugText($text)
     {
         $tokens = 'name|mail|phone|street|address|city|postal|postcode|zip|birth|dob|iban|account|bic|card|cvc|cvv'
-            . '|pin|password|secret|passphrase|holder|company|coc|vat';
+            . '|pin|password|secret|signature|passphrase|holder|company|coc|vat';
 
         //var_export style: 'field' => 'value'
         $text = preg_replace(

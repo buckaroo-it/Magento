@@ -151,6 +151,8 @@ class Buckaroo_Buckaroo3Extended_Model_Request_Abstract extends Buckaroo_Buckaro
 
         $this->_debugEmail .= "Events fired! \n";
 
+        $this->_addPartialPayment();
+
         //clean the array for a soap request
         $this->setVars($this->_cleanArrayForSoap($this->getVars()));
 
@@ -192,6 +194,56 @@ class Buckaroo_Buckaroo3Extended_Model_Request_Abstract extends Buckaroo_Buckaro
             return $responseModel->processResponse();
         } catch (Exception $e) {
             throw new Exception($e->getMessage());
+        }
+    }
+
+    /**
+     * Links the payment of the remaining amount to the giftcards that have already been used for this order.
+     */
+    protected function _addPartialPayment()
+    {
+        $groupKey = Mage::getModel('buckaroo3extended/paymentMethods_giftcards_process')
+            ->getOriginalTransactionKey($this->_order->getIncrementId());
+
+        if (!$groupKey || empty($this->_vars['services']) || !is_array($this->_vars['services'])) {
+            return;
+        }
+
+        $remainderActions = array('pay' => 'PayRemainder', 'payencrypted' => 'PayRemainderEncrypted');
+
+        foreach ($this->_vars['services'] as $name => $service) {
+            $action = is_array($service) && isset($service['action']) ? strtolower($service['action']) : '';
+
+            if (isset($remainderActions[$action])) {
+                $this->_vars['services'][$name]['action'] = $remainderActions[$action];
+                $this->_vars['OriginalTransactionKey']    = $groupKey;
+            }
+        }
+
+        if (isset($this->_vars['OriginalTransactionKey'])) {
+            //the giftcards are paid in the base currency
+            $this->_vars['currency']    = $this->_order->getBaseCurrencyCode();
+            $this->_vars['amountDebit'] = $this->_order->getBaseGrandTotal();
+
+            //PayPal does not accept the extra information together with the payment of a remaining amount
+            unset($this->_vars['services']['sellersprotection'], $this->_vars['customVars']['sellersprotection']);
+
+            $this->_saveGiftcardPayments();
+        }
+    }
+
+    /**
+     * Saves the giftcard payments on the order, they are needed to refund the order later on.
+     */
+    protected function _saveGiftcardPayments()
+    {
+        $giftcardPayments = Mage::getModel('buckaroo3extended/paymentMethods_giftcards_process')
+            ->getGiftcardPayments($this->_order->getIncrementId());
+
+        if (!empty($giftcardPayments)) {
+            $this->_order->getPayment()
+                ->setAdditionalInformation('buckaroo_giftcard_payments', $giftcardPayments)
+                ->save();
         }
     }
 
