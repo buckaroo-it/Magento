@@ -227,6 +227,23 @@ class Buckaroo_Buckaroo3Extended_Model_Request_Abstract extends Buckaroo_Buckaro
 
             //PayPal does not accept the extra information together with the payment of a remaining amount
             unset($this->_vars['services']['sellersprotection'], $this->_vars['customVars']['sellersprotection']);
+
+            $this->_saveGiftcardPayments();
+        }
+    }
+
+    /**
+     * Saves the giftcard payments on the order, they are needed to refund the order later on.
+     */
+    protected function _saveGiftcardPayments()
+    {
+        $giftcardPayments = Mage::getModel('buckaroo3extended/paymentMethods_giftcards_process')
+            ->getGiftcardPayments($this->_order->getIncrementId());
+
+        if (!empty($giftcardPayments)) {
+            $this->_order->getPayment()
+                ->setAdditionalInformation('buckaroo_giftcard_payments', $giftcardPayments)
+                ->save();
         }
     }
 

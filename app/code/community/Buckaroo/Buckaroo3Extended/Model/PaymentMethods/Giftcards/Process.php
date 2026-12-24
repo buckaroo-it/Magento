@@ -164,6 +164,9 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
                 $message = "You paid successfully. Please finish your order";
             }
             $this->setAlreadyPaid($orderId, $alreadyPaid);
+            if (!empty($response['Key'])) {
+                $this->addGiftcardPayment($orderId, $response['Key'], $response['AmountDebit'], $currentgiftcard);
+            }
             $res['alreadyPaid'] = $alreadyPaid;
             $res['message'] = Mage::helper('buckaroo3extended')->__($message);
         }else{
@@ -240,6 +243,33 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
         $alreadyPaid = Mage::getSingleton('core/session')->getBuckarooAlreadyPaid();
         $alreadyPaid[$orderId] = $amount;
         Mage::getSingleton('core/session')->setBuckarooAlreadyPaid($alreadyPaid);
+    }
+
+    /**
+     * The giftcard payments of an order, by transaction key. The amounts are in the base currency.
+     *
+     * @param string $orderId
+     *
+     * @return array
+     */
+    public static function getGiftcardPayments($orderId)
+    {
+        $payments = Mage::getSingleton('core/session')->getBuckarooGiftcardPayments();
+        return !empty($payments[$orderId]) ? $payments[$orderId] : array();
+    }
+
+    /**
+     * @param string $orderId
+     * @param string $transactionKey
+     * @param float  $amount
+     * @param string $type
+     */
+    public static function addGiftcardPayment($orderId, $transactionKey, $amount, $type)
+    {
+        $payments = Mage::getSingleton('core/session')->getBuckarooGiftcardPayments();
+        $payments = is_array($payments) ? $payments : array();
+        $payments[$orderId][$transactionKey] = array('amount' => $amount, 'type' => $type);
+        Mage::getSingleton('core/session')->setBuckarooGiftcardPayments($payments);
     }
 
     public static function getOriginalTransactionKey($orderId)

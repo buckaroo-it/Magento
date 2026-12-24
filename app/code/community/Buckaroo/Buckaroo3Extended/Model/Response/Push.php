@@ -473,6 +473,8 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
             return false;
         }
 
+        $this->_restoreCanceledOrder($newStates);
+
         if (!empty($this->_postArray['brq_transactions'])) {
             $this->_order->getPayment()
                 ->setAdditionalInformation('buckaroo_paid_transaction', $this->_postArray['brq_transactions'])
@@ -528,7 +530,6 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
                          ->save();
 
             $this->_order->setStatus($newStates[1])->save();
-            $this->_autoInvoice(1);
         } else {
             $this->_order->addStatusHistoryComment($description)
                          ->save();
@@ -536,6 +537,63 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
 
 
         return true;
+    }
+
+    /**
+     * Restores an order that was canceled after an earlier payment attempt and is paid after all, so it can be invoiced
+     * and shipped. An order that was canceled after it had been paid stays canceled.
+     *
+     * @param array $newStates
+     */
+    protected function _restoreCanceledOrder($newStates)
+    {
+        $payment = $this->_order->getPayment();
+
+        if ($this->_order->getState() != Mage_Sales_Model_Order::STATE_CANCELED
+            || $this->_order->hasInvoices()
+            || $payment->getAdditionalInformation('buckaroo_paid_transaction')
+            || !$payment->getMethodInstance()->canPushInvoice($this->_postArray)
+        ) {
+            return;
+        }
+
+        foreach ($this->_order->getAllItems() as $item) {
+            $item->setQtyCanceled(0)
+                ->setTaxCanceled(0)
+                ->setHiddenTaxCanceled(0);
+
+            //canceling the order has put the products back in stock
+            if ($item->getProductId() && !$item->getChildrenItems()) {
+                $this->_subtractStock($item->getProductId(), $item->getQtyOrdered());
+            }
+        }
+
+        foreach (array('subtotal', 'tax', 'shipping', 'discount', 'total') as $total) {
+            $this->_order->setData($total . '_canceled', 0);
+            $this->_order->setData('base_' . $total . '_canceled', 0);
+        }
+
+        $this->_order->setState(
+            Mage_Sales_Model_Order::STATE_PROCESSING,
+            $newStates[1],
+            Mage::helper('buckaroo3extended')->__('The canceled order has been restored, because it is paid after all.')
+        );
+        $this->_order->save();
+    }
+
+    /**
+     * The order is already paid, so the stock is also lowered when there is not enough left.
+     *
+     * @param int   $productId
+     * @param float $qty
+     */
+    protected function _subtractStock($productId, $qty)
+    {
+        $stockItem = Mage::getModel('cataloginventory/stock_item')->loadByProduct($productId);
+
+        if ($stockItem->getId() && Mage::helper('cataloginventory')->isQty($stockItem->getTypeId())) {
+            $stockItem->subtractQty($qty)->save();
+        }
     }
 
     /**
@@ -723,7 +781,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      *
      * @return bool
      */
-    protected function _autoInvoice($skip=false)
+    protected function _autoInvoice()
     {
         //check if the module is configured to create invoice on success
         if (!Mage::getStoreConfig('buckaroo/buckaroo3extended_advanced/auto_invoice', $this->_order->getStoreId())) {
@@ -737,7 +795,7 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
         }
 
         //returns true if invoice has been made, else false
-        $invoiceSaved = $this->_saveInvoice($skip);
+        $invoiceSaved = $this->_saveInvoice();
 
         if($invoiceSaved && Mage::getStoreConfig('buckaroo/buckaroo3extended_advanced/invoice_mail', $this->_order->getStoreId())) {
             $this->sendInvoiceEmail();
@@ -799,10 +857,9 @@ class Buckaroo_Buckaroo3Extended_Model_Response_Push extends Buckaroo_Buckaroo3E
      *
      * @return bool
      */
-    protected function _saveInvoice($skip=false)
+    protected function _saveInvoice()
     {
-        $canInvoice = $skip ? true : $this->_order->canInvoice();
-        if ($canInvoice && !$this->_order->hasInvoices()) {
+        if ($this->_order->canInvoice() && !$this->_order->hasInvoices()) {
             $payment = $this->_order->getPayment();
 
             //the Buckaroo transaction key is stored as the transaction of the payment, so the capture shows up
