@@ -31,7 +31,7 @@ class Buckaroo_Buckaroo3Extended_Model_PaymentMethods_Giftcards_Process extends 
 
         $storeId = $quoteData['store_id'];
         $websiteKey = Mage::getStoreConfig('buckaroo/buckaroo3extended/key', $storeId);
-        $secretKey = Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $storeId);
+        $secretKey = Mage::helper('buckaroo3extended')->getSecretKey($storeId);
         $test = Mage::getStoreConfig('buckaroo/buckaroo3extended/mode', $storeId);
         if (!$test && Mage::getStoreConfig('buckaroo/buckaroo3extended' . $this->_code . '/mode', $storeId)) {
             $test = '1';

@@ -615,7 +615,7 @@ class Buckaroo_Buckaroo3Extended_Model_Abstract extends Mage_Payment_Model_Metho
     protected function _redactDebugText($text)
     {
         $tokens = 'name|mail|phone|street|address|city|postal|postcode|zip|birth|dob|iban|account|bic|card|cvc|cvv'
-            . '|pin|password|secret|passphrase|holder|company|coc|vat';
+            . '|pin|password|secret|signature|passphrase|holder|company|coc|vat';
 
         //var_export style: 'field' => 'value'
         $text = preg_replace(

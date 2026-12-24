@@ -608,6 +608,53 @@ class Buckaroo_Buckaroo3Extended_Helper_Data extends Mage_Core_Helper_Abstract
     }
 
     /**
+     * Retrieves the secret key of a store. Keys are stored encrypted and marked with a prefix; a key without that prefix
+     * was stored by an earlier version and is returned as it is.
+     *
+     * @param null|int|string|Mage_Core_Model_Store $store
+     *
+     * @return string
+     */
+    public function getSecretKey($store = null)
+    {
+        return $this->decryptSecretKey(Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $store));
+    }
+
+    /**
+     * @param null|string $value
+     *
+     * @return string
+     */
+    public function decryptSecretKey($value)
+    {
+        $value  = (string) $value;
+        $prefix = Buckaroo_Buckaroo3Extended_Model_Certificate::ENCRYPTED_PREFIX;
+
+        if (strpos($value, $prefix) !== 0) {
+            return $value;
+        }
+
+        return (string) Mage::helper('core')->decrypt(substr($value, strlen($prefix)));
+    }
+
+    /**
+     * @param null|string $value
+     *
+     * @return string
+     */
+    public function encryptSecretKey($value)
+    {
+        $value  = (string) $value;
+        $prefix = Buckaroo_Buckaroo3Extended_Model_Certificate::ENCRYPTED_PREFIX;
+
+        if ($value === '' || strpos($value, $prefix) === 0) {
+            return $value;
+        }
+
+        return $prefix . Mage::helper('core')->encrypt($value);
+    }
+
+    /**
      * The payment methods that can't be used for the remaining amount after a giftcard payment.
      *
      * @return array

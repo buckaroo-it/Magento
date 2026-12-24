@@ -339,18 +339,12 @@ class Buckaroo_Buckaroo3Extended_Model_Refund_Response_Push extends Buckaroo_Buc
             $signatureString .= $key . '=' . $value;
         }
 
-        $secret = (string) Mage::getStoreConfig('buckaroo/buckaroo3extended/digital_signature', $this->getStoreId());
+        $secret = Mage::helper('buckaroo3extended')->getSecretKey($this->getStoreId());
         if ($secret === '') {
             return '';
         }
 
-        $this->_debugEmail .= "\nSignaturestring (without secret): {$signatureString}\n";
-
         //return the SHA1 encoded string for comparison
-        $signature = SHA1($signatureString . $secret);
-
-        $this->_debugEmail .= "\nSignature: {$signature}\n";
-
-        return $signature;
+        return SHA1($signatureString . $secret);
     }
 }
